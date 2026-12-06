@@ -1,38 +1,52 @@
 # football-intelligence
-End-to-end football data pipeline ingesting Understat and FPL data across the EPL, La Liga, Bundesliga, Serie A and Ligue 1 for multi-league analytics and player performance intelligence.
 
-## Scheduling with Airflow
+End-to-end Fantasy Premier League (FPL) data platform: it scrapes FPL, Understat and historical data, models it in Postgres with dbt, predicts each player's points for the next three gameweeks, and answers plain-English questions about the data using Claude. Airflow runs the pipeline automatically after every finished gameweek.
 
-The pipeline runs in Airflow (Docker Compose, LocalExecutor). It writes to the
-existing `football-db` Postgres container, so start that first.
+**Stack:** Python 3.13 · PostgreSQL 15 · dbt-postgres · scikit-learn · FastAPI · Streamlit · Apache Airflow 3.4 · Docker · Claude Sonnet 5.5
 
-```sh
-cd airflow
-docker compose up -d --build     # UI at http://localhost:8080
+## How it fits together
+
+```
+FPL API, Understat, FBref ──► extractors ──► data/ CSVs ──► load_csv.py ──► raw tables
+Vaastav archive (one-off) ──────────────────────────────────────────────────► raw tables
+raw tables ──► dbt (staging ► intermediate ► marts) ──► ml.py ──► model_predictions
+marts + predictions ──► FastAPI (:8000) · NL query via Claude ──► Streamlit (:8501)
+Airflow (:8080) runs extract ► load ► dbt ► predict when a new gameweek is finalised
 ```
 
-Two DAGs (`airflow/dags/fpl_pipeline.py`):
+## Quick start
 
-- **`fpl_gameweek_pipeline`**: checks every 2 hours whether FPL has finished
-  and finalised a new gameweek. If it has, the run extracts FPL, Understat and
-  FBref data, loads the raw tables, runs `dbt build`, then scores the previous
-  predictions and saves new ones. If not, the run is skipped. Processed
-  gameweeks are recorded in the `pipeline_runs` table. If Understat or FBref
-  fails, that source keeps its previous data and the FPL data still goes
-  through.
-- **`fpl_weekly_retrain`**: retrains and recalibrates the points model on
-  Mondays at 06:00 UTC.
+```bash
+uv sync
+echo ANTHROPIC_API_KEY=sk-ant-... > .env
+docker start football-db                 # or create it: see docs/running.md
 
-Each task runs one step of `pipeline.py`, so you can run any step locally:
-
-```sh
-python pipeline.py check-gw      # prints the new GW, or exits 99 if none
-python pipeline.py extract-fpl
-python pipeline.py load-fpl
+cd airflow && docker compose up -d --build   # schedule the pipeline (UI: localhost:8080)
+cd .. && uv run streamlit run app.py         # ask questions (localhost:8501)
+uv run uvicorn api:app --port 8000           # API (localhost:8000/docs)
 ```
 
-The season is set by `FPL_SEASON` (default `2026-27`). The database is set by
-`DATABASE_URL`. See `config.py`.
+Run any pipeline step by hand with `uv run python pipeline.py <step>` (`check-gw`, `extract-fpl`, `load-fpl`, `predict`, `retrain`, ...).
 
-The API serves the latest predictions the pipeline saved. After a run, call
-`POST /predict/refresh` (or restart the API) to pick them up.
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md): data sources, warehouse and dbt models, the ML model, API endpoints, natural-language querying
+- [docs/running.md](docs/running.md): setup, pipeline commands, Airflow scheduling, configuration, troubleshooting
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `pipeline.py` | CLI for every pipeline step (used by Airflow) |
+| `config.py` | Shared settings: `DATABASE_URL`, `FPL_SEASON` |
+| `fpl.py`, `fpl_getters.py`, `fpl_parsers.py` | FPL API extraction |
+| `understat.py`, `fbref.py` | Understat and FBref extraction |
+| `load_csv.py`, `load_vaastav.py` | Load CSVs into raw Postgres tables |
+| `football_dbt/` | dbt project: staging, intermediate and mart models, tests |
+| `ml.py` | Points predictor: training, prediction, evaluation, calibration |
+| `models/points_predictor.joblib` | Trained model |
+| `api.py` | FastAPI service |
+| `nl_query.py` | Natural-language to SQL with Claude, plus SQL safety checks |
+| `app.py` | Streamlit app |
+| `lineage.py` | Column lineage CLI for the dbt models |
+| `airflow/` | Docker Compose, image and DAGs for scheduling |
