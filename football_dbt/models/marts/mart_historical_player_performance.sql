@@ -9,7 +9,6 @@ historical as (
 historical_aggregated as (
     select distinct on (player_name)
         player_name,
-        position,
         avg(avg_points_per_gw)
             over (partition by player_name)
         as career_avg_points_per_gw,
@@ -24,14 +23,14 @@ historical_aggregated as (
         as career_clean_sheets,
         count(season) over (partition by player_name) as seasons_played
     from historical
-    order by player_name asc, season desc  -- most recent season first
+    order by player_name asc, season desc
 ),
 
 final as (
     select
         c.player_id,
         c.player_name,
-        c.position,
+        c.player_position,  -- current-season FPL position
         c.team,
         c.price,
         c.total_points,

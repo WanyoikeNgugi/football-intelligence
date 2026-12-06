@@ -117,8 +117,8 @@ Rules:
 - SELECT statements only. Never INSERT, UPDATE, DELETE, DROP, ALTER or CREATE.
 - Always include a LIMIT clause, default 20 unless the question implies otherwise.
 - Use ILIKE for player and team name matching, since spellings vary.
-- Column names vary between tables. Use ONLY the exact column names listed in the
-  schema for the table you are querying.
+- Column names vary between tables (e.g. team vs team_name, value vs price). Use ONLY
+  the exact column names listed in the schema for the table you are querying.
 - Prefer mart_ tables for season-level questions and stg_ tables for gameweek-level ones.
 
 Schema:

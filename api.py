@@ -138,7 +138,7 @@ def predict_points(limit: int = 20, position: str | None = None):
     preds = PREDICTIONS
 
     if position:
-        preds = preds[preds["position"] == position.upper()]
+        preds = preds[preds["player_position"] == position.upper()]
         if preds.empty:
             raise HTTPException(
                 status_code=404, detail=f"No predictions for position {position}"

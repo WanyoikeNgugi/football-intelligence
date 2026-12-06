@@ -5,7 +5,7 @@ with source as (
 renamed as (
     select
         name as player_name,
-        position,
+        position as player_position,
         team,
         season,
         "GW" as gw,

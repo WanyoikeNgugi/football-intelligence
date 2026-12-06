@@ -99,7 +99,7 @@ models:
         description: "True if the player's team played at home this gameweek."
       - name: team
         description: "Player's team name for this gameweek."
-      - name: position
+      - name: player_position
         description: "Player position for this gameweek."
       - name: player_name
         description: "Player's full name."
@@ -113,7 +113,7 @@ models:
     columns:
       - name: player_name
         description: "Player's full name as recorded that season."
-      - name: position
+      - name: player_position
         description: "Player position for that season."
       - name: season
         description: "FPL season identifier, e.g. '2022-23'."

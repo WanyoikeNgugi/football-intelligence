@@ -104,7 +104,7 @@ models:
         description: "Name of the player's team for this gameweek."
       - name: player_name
         description: "Player's full name (denormalized for convenience)."
-      - name: position
+      - name: player_position
         description: "Player position abbreviation (GKP/DEF/MID/FWD) for this gameweek."
       - name: ict_index
         description: "FPL's combined Influence, Creativity and Threat index for this gameweek — a single score summarizing overall match impact."
@@ -173,7 +173,7 @@ models:
         description: "Player's full name as recorded that season (spelling may vary across seasons)."
         data_tests:
           - not_null
-      - name: position
+      - name: player_position
         description: "Player position abbreviation for that season."
       - name: team
         description: "Team the player played for that season."

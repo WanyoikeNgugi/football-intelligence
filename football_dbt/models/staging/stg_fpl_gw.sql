@@ -19,7 +19,7 @@ renamed as (
         was_home,
         team,
         name as player_name,
-        position,
+        position as player_position,
         ict_index,
         value,
         selected,

@@ -5,7 +5,7 @@ with gw as (
 aggregated as (
     select
         player_name,
-        position,
+        player_position,
         season,
         count(gw) as games_played,
         sum(total_points) as total_points,
@@ -25,7 +25,7 @@ aggregated as (
         sum(case when was_home then total_points else 0 end) as home_points,
         sum(case when not was_home then total_points else 0 end) as away_points
     from gw
-    group by player_name, position, season
+    group by player_name, player_position, season
 )
 
 select * from aggregated

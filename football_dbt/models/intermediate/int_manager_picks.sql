@@ -21,7 +21,7 @@ joined as (
         gw.expected_assists,
         gw.was_home,
         gw.team,
-        gw.position,
+        gw.player_position,
         gw.player_name,
         --gw.multiplier,
         players.price,

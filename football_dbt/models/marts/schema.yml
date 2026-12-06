@@ -76,7 +76,7 @@ models:
           - not_null
       - name: player_name
         description: "Player's full name."
-      - name: position
+      - name: player_position
         description: "Player position (GKP/DEF/MID/FWD)."
       - name: team
         description: "Player's current team."
@@ -118,7 +118,7 @@ models:
         description: "Average points per away fixture this season."
 
   - name: mart_historical_player_performance
-    description: "One row per player, combining this season's points aggregation (mart_player_points) with career-level stats from past FPL seasons (Vaastav archive, 2016-17 through 2024-25). Uses the player's most recent historical season to resolve position when it changed across seasons. Use this for questions about player consistency and career trends, e.g. 'who has the best multi-season average'."
+    description: "One row per player, combining this season's points aggregation (mart_player_points) with career-level stats from past FPL seasons (Vaastav archive, 2016-17 through 2024-25). Position is the player's current-season FPL position. Use this for questions about player consistency and career trends, e.g. 'who has the best multi-season average'."
     columns:
       - name: player_id
         description: "FPL player ID."
@@ -127,7 +127,7 @@ models:
           - not_null
       - name: player_name
         description: "Player's full name."
-      - name: position
+      - name: player_position
         description: "Current FPL position (GKP/DEF/MID/FWD)."
       - name: team
         description: "Player's current team."

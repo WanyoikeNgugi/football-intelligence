@@ -5,10 +5,13 @@ from sklearn.metrics import mean_absolute_error, root_mean_squared_error, r2_sco
 import joblib
 from datetime import datetime
 from pathlib import Path
+import os
 
 MODEL_DIR = Path("models")
 
-DB_URL = "postgresql://football:football@localhost:5432/football_db"
+DB_URL = os.environ.get(
+    "DATABASE_URL", "postgresql://football:football@localhost:5432/football_db"
+)
 engine = create_engine(DB_URL)
 
 POSITION_MAP = {"GK": 0, "GKP": 0, "DEF": 1, "MID": 2, "FWD": 3, "AM": 2}
@@ -31,7 +34,7 @@ def load_current_gw_data():
         df = pd.read_sql(
             """
             select
-                player_id, player_name, position, team,
+                player_id, player_name, player_position, team,
                 gw, total_points, minutes, bps, ict_index,
                 expected_goals, expected_assists, value, selected,
                 was_home, opponent_team
@@ -112,7 +115,7 @@ def build_features(df, for_training=True):
 
 def train_gw_predictor(df):
     df = df.copy()
-    df["position_encoded"] = df["position"].map(POSITION_MAP)
+    df["position_encoded"] = df["player_position"].map(POSITION_MAP)
     df["was_home"] = df["was_home"].astype(int)
 
     FEATURES = [
@@ -207,30 +210,32 @@ def predict_next3(artifact=None, as_of_gw=None):
     df = load_current_gw_data()
     df = build_features(df, for_training=False)
 
-    df["position_encoded"] = df["position"].map(artifact["position_map"])
+    df["position_encoded"] = df["player_position"].map(artifact["position_map"])
     df["was_home"] = df["was_home"].astype(int)
+
     target_gw = as_of_gw if as_of_gw is not None else df["gw"].max()
-    # latest_gw = df["gw"].max()
-    # remaining = 38 - latest_gw
     remaining = 38 - target_gw
     if remaining < 3:
         print(
             f"warning: only {remaining} gameweeks remain — "
             f"3-GW target is partially undefined"
         )
+
     latest = df[df["gw"] == target_gw].copy()
 
     X = latest[artifact["features"]].fillna(artifact["medians"])
     latest["predicted_next3"] = artifact["model"].predict(X)
+
     cal = artifact.get("calibration")
     if cal and cal.get("applied"):
         latest["predicted_raw"] = latest["predicted_next3"]
         latest["predicted_next3"] = latest["predicted_next3"] * cal["factor"]
+
     return latest[
         [
             "player_id",
             "player_name",
-            "position",
+            "player_position",
             "team",
             "gw",
             "value",
@@ -239,7 +244,40 @@ def predict_next3(artifact=None, as_of_gw=None):
     ].sort_values("predicted_next3", ascending=False)
 
 
-def save_predictions(preds, artifact, season="2025-26"):
+def migrate_model_predictions(conn):
+    """Rename model_predictions.position -> player_position if needed.
+
+    Safe to run any number of times: does nothing if the table doesn't exist
+    yet (to_sql will create it with the new name) or is already migrated.
+    """
+    conn.execute(
+        text(
+            """
+            do $$
+            begin
+                if exists (
+                    select 1 from information_schema.columns
+                    where table_schema = current_schema()
+                      and table_name = 'model_predictions'
+                      and column_name = 'position'
+                ) and not exists (
+                    select 1 from information_schema.columns
+                    where table_schema = current_schema()
+                      and table_name = 'model_predictions'
+                      and column_name = 'player_position'
+                ) then
+                    alter table model_predictions
+                        rename column position to player_position;
+                end if;
+            end $$;
+            """
+        )
+    )
+
+
+def save_predictions(preds, artifact, season="2025-26", conn=None):
+    """Replace one gameweek's predictions. Pass conn to join a caller's
+    transaction; otherwise the delete + insert run in their own."""
     df = preds.copy()
     made_at = int(df["gw"].iloc[0])
 
@@ -249,17 +287,24 @@ def save_predictions(preds, artifact, season="2025-26"):
     df["season"] = season
     df["model_trained_at"] = artifact["trained_at"]
 
-    with engine.begin() as conn:
-        conn.execute(
-            text(
-                """
-                delete from model_predictions
-                where season = :season and made_at_gw = :gw
-                """
-            ),
-            {"season": season, "gw": made_at},
-        )
-    df.to_sql("model_predictions", engine, if_exists="append", index=False)
+    if conn is None:
+        # delete + insert in one transaction, so a failed insert rolls the
+        # delete back instead of leaving the gameweek empty
+        with engine.begin() as conn:
+            return save_predictions(preds, artifact, season, conn)
+
+    migrate_model_predictions(conn)
+    conn.execute(
+        text(
+            """
+            delete from model_predictions
+            where season = :season and made_at_gw = :gw
+            """
+        ),
+        {"season": season, "gw": made_at},
+    )
+    df.to_sql("model_predictions", conn, if_exists="append", index=False)
+
     return len(df)
 
 
@@ -276,6 +321,7 @@ def evaluate_predictions(season="2025-26"):
         actuals = pd.read_sql(
             "select player_id, gw, total_points from stg_fpl_gw", conn
         )
+
     if preds.empty:
         return {"status": "nothing to evaluate"}
 
@@ -292,10 +338,11 @@ def evaluate_predictions(season="2025-26"):
             & (actuals["gw"] <= p["covers_gw_end"])
         ]
 
-        if len(window) < 3:
-            continue
-
+        # The window is complete once covers_gw_end has been played (checked
+        # above), not when the player has 3 rows: a blank gameweek has no
+        # row and scores 0, a double gameweek has two rows that both count.
         scored.append({"id": p["id"], "actual": window["total_points"].sum()})
+
     if not scored:
         return {"status": "no complete windows yet", "pending": len(preds)}
 
@@ -305,6 +352,7 @@ def evaluate_predictions(season="2025-26"):
                 text("update model_predictions set actual_next3 = :a where id = :i"),
                 {"a": float(s["actual"]), "i": int(s["id"])},
             )
+
     return {"status": "evaluated", "rows_scored": len(scored)}
 
 
@@ -352,6 +400,7 @@ def compute_calibration(season="2025-26", min_rows=500):
 
     mean_factor = df["actual_next3"].mean() / df["predicted_next3"].mean()
     median_factor = df["actual_next3"].median() / df["predicted_next3"].median()
+
     return {
         "factor": 1.0,
         "mean_factor": float(mean_factor),
@@ -384,12 +433,14 @@ if __name__ == "__main__":
     add_calibration_to_artifact()
 
     artifact = load_model()
+    # season wipe + all re-inserts in one transaction: if any save fails,
+    # the delete rolls back and the existing predictions survive
     with engine.begin() as conn:
+        migrate_model_predictions(conn)
         conn.execute(text("delete from model_predictions where season = '2025-26'"))
-
-    for gw in [28, 29, 30, 31, 32]:
-        preds = predict_next3(artifact, as_of_gw=gw)
-        save_predictions(preds, artifact)
+        for gw in [28, 29, 30, 31, 32]:
+            preds = predict_next3(artifact, as_of_gw=gw)
+            save_predictions(preds, artifact, conn=conn)
 
     print(evaluate_predictions())
     print(performance_summary())
