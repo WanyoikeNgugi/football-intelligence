@@ -1,6 +1,8 @@
 import soccerdata as sd
 import os
 
+from config import FPL_DIR, SEASON_START
+
 STAT_TYPES = ["standard", "keeper", "shooting", "playing_time", "misc"]
 
 
@@ -21,7 +23,7 @@ def fetch_fbref_stats(fbref, stat_type):
 def save_fbref_stats(output_dir):
     fbref_dir = os.path.join(output_dir, "fbref")
     os.makedirs(fbref_dir, exist_ok=True)
-    fbref = sd.FBref(leagues="ENG-Premier League", seasons=2025)
+    fbref = sd.FBref(leagues="ENG-Premier League", seasons=SEASON_START)
     for stat_type in STAT_TYPES:
         df = fetch_fbref_stats(fbref, stat_type)
         df.reset_index().to_csv(
@@ -36,6 +38,6 @@ def run_fbref_pipeline(output_dir):
 
 
 if __name__ == "__main__":
-    output_dir = r"data\FPL\2025"
+    output_dir = FPL_DIR
     os.makedirs(output_dir, exist_ok=True)
     run_fbref_pipeline(output_dir)

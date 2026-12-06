@@ -1,0 +1,14 @@
+# Used when dbt runs from this folder (locally and in Airflow).
+# Defaults match the local docker Postgres; Airflow overrides DBT_HOST.
+football_dbt:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '5432') | int }}"
+      user: "{{ env_var('DBT_USER', 'football') }}"
+      pass: "{{ env_var('DBT_PASSWORD', 'football') }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'football_db') }}"
+      schema: public
+      threads: 1

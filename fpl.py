@@ -29,7 +29,9 @@ import pandas as pd
 import re
 from pathlib import Path
 
-OUTPUT_DIR = os.path.join("data", "FPL", "2025")
+from config import FPL_DIR
+
+OUTPUT_DIR = FPL_DIR
 OVERALL_LEAGUE_ID = 314
 TOP_MANAGERS = 1000
 MAX_WORKERS = 10
@@ -77,6 +79,7 @@ def run_player_pipeline(players, events, output_dir):
         pd.DataFrame(failed, columns=["player_name", "error"]).to_csv(
             os.path.join(output_dir, "failed_players.csv"), index=False
         )
+    return failed
 
 
 def fetch_manager_history_transfers_gw_picks(entry_id, completed_gws, output_dir):

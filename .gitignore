@@ -9,3 +9,5 @@ wheels/
 # Virtual environments
 .venv
 .env
+# dbt anonymous user id
+football_dbt/.user.yml

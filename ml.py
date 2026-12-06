@@ -5,13 +5,11 @@ from sklearn.metrics import mean_absolute_error, root_mean_squared_error, r2_sco
 import joblib
 from datetime import datetime
 from pathlib import Path
-import os
+
+from config import DB_URL, SEASON
 
 MODEL_DIR = Path("models")
 
-DB_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://football:football@localhost:5432/football_db"
-)
 engine = create_engine(DB_URL)
 
 POSITION_MAP = {"GK": 0, "GKP": 0, "DEF": 1, "MID": 2, "FWD": 3, "AM": 2}
@@ -42,7 +40,7 @@ def load_current_gw_data():
             """,
             conn,
         )
-    df["season"] = "2025-26"
+    df["season"] = SEASON
     return df
 
 
@@ -275,7 +273,7 @@ def migrate_model_predictions(conn):
     )
 
 
-def save_predictions(preds, artifact, season="2025-26", conn=None):
+def save_predictions(preds, artifact, season=SEASON, conn=None):
     """Replace one gameweek's predictions. Pass conn to join a caller's
     transaction; otherwise the delete + insert run in their own."""
     df = preds.copy()
@@ -308,7 +306,7 @@ def save_predictions(preds, artifact, season="2025-26", conn=None):
     return len(df)
 
 
-def evaluate_predictions(season="2025-26"):
+def evaluate_predictions(season=SEASON):
     with engine.connect() as conn:
         preds = pd.read_sql(
             text("""
@@ -356,7 +354,7 @@ def evaluate_predictions(season="2025-26"):
     return {"status": "evaluated", "rows_scored": len(scored)}
 
 
-def performance_summary(season="2025-26"):
+def performance_summary(season=SEASON):
     with engine.connect() as conn:
         df = pd.read_sql(
             text("""
@@ -382,7 +380,7 @@ def performance_summary(season="2025-26"):
     }
 
 
-def compute_calibration(season="2025-26", min_rows=500):
+def compute_calibration(season=SEASON, min_rows=500):
     with engine.connect() as conn:
         df = pd.read_sql(
             text("""
@@ -418,7 +416,7 @@ def compute_calibration(season="2025-26", min_rows=500):
     }
 
 
-def add_calibration_to_artifact(season="2025-26"):
+def add_calibration_to_artifact(season=SEASON):
     artifact = load_model()
     cal = compute_calibration(season)
     artifact["calibration"] = cal

@@ -5,10 +5,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm import tqdm
 
+from config import SEASON_START
+
 LEAGUES = ["EPL", "La_liga", "Bundesliga", "Serie_A", "Ligue_1"]
-SEASONS = list(range(2014, 2026))
+SEASONS = list(range(2014, SEASON_START + 1))
 MAX_WORKERS = 10
-CURRENT_SEASON = 2025
+CURRENT_SEASON = SEASON_START
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -139,7 +141,7 @@ def match_ids(output_dir):
 # Pipeline
 
 
-def run_pipeline(league, season):
+def run_pipeline(league, season, raise_errors=False):
     output_dir = os.path.join("data", league, str(season))
     os.makedirs(output_dir, exist_ok=True)
 
@@ -161,6 +163,8 @@ def run_pipeline(league, season):
         print(f"✓ {league} {season} complete")
     except Exception as e:
         print(f"✗ {league} {season} failed: {e}")
+        if raise_errors:
+            raise
 
 
 if __name__ == "__main__":

@@ -1,0 +1,4 @@
+# Build context is the repo root; the image only needs the lockfile.
+*
+!pyproject.toml
+!uv.lock
