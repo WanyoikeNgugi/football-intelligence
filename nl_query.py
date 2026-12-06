@@ -127,14 +127,23 @@ Schema:
 
 
 def generate_sql(question, schema):
-    response = client.messages.create(
-        model="claude-sonnet-4-5",
-        max_tokens=1000,
+    response = client.beta.messages.create(
+        model="claude-sonnet-5-5",
+        # thinking is on by default and counts toward max_tokens
+        max_tokens=16000,
+        output_config={"effort": "medium"},
+        # if a safety classifier declines, retry on a fallback model
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
         system=SYSTEM_PROMPT.format(schema=schema),
         messages=[{"role": "user", "content": question}],
     )
 
-    sql = response.content[0].text.strip()
+    if response.stop_reason == "refusal":
+        return "CANNOT_ANSWER"
+
+    # content can start with a thinking block; the SQL is in the text block
+    sql = next((b.text for b in response.content if b.type == "text"), "").strip()
 
     if sql.startswith("```"):
         sql = sql.split("```")[1]
