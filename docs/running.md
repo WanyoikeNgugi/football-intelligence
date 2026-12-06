@@ -4,6 +4,7 @@
 
 - Docker Desktop
 - Python 3.13 and [uv](https://docs.astral.sh/uv/)
+- [Git LFS](https://git-lfs.com/) (`git lfs install` once): the trained model in `models/` is stored in LFS. Without it a clone gets a small pointer file and loading the model fails
 - An Anthropic API key (natural-language queries only)
 
 ## 1. Set up
