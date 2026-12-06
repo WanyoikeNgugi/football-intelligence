@@ -8,7 +8,7 @@ flowchart LR
         FPL[FPL API]
         US[Understat]
         FB[FBref<br/>off: bot check]
-        VA[Vaastav archive<br/>2016-17 to 2024-25]
+        VA[Vaastav archive<br/>2016-17 to 2025-26]
     end
 
     subgraph Jobs["Python jobs (run by Airflow)"]
@@ -47,9 +47,9 @@ flowchart LR
 | FPL API | `fpl.py`, `fpl_getters.py`, `fpl_parsers.py` | Players, prices, teams, fixtures, per-gameweek stats, expected points | `fpl_players_raw`, `fpl_cleaned_players`, `fpl_gw`, `fpl_teams`, `fpl_fixtures` | Each finished gameweek | Working |
 | Understat | `understat.py` | xG and xA per player; FPL ID matching | `understat_players` | Each finished gameweek | Site down for maintenance; previous data kept |
 | FBref via `soccerdata` | `fbref.py` | Standard, shooting, misc, keeper and playing-time stats | `fbref_*` | Off unless `FBREF_ENABLED=true` | Blocked by a Cloudflare bot check |
-| Vaastav FPL archive | `load_vaastav.py` | Gameweeks, players and fixtures, 2016-17 to 2024-25 | `vaastav_merged_gw`, `vaastav_players_raw`, `vaastav_fixtures` | One-off manual load | Loaded |
+| Vaastav FPL archive | `load_vaastav.py` | Gameweeks, players and fixtures, 2016-17 to 2025-26 | `vaastav_merged_gw`, `vaastav_players_raw`, `vaastav_fixtures` | Once per finished season | Loaded |
 
-Scraped CSVs land in `data/<source>/<season start year>/` (for example `data/FPL/2026/`). The `data/` folder is not tracked in git. `load_vaastav.py` reads a local clone of the archive at `VAASTAV_DIR`. The 2025-26 season is not yet in the historical tables.
+Scraped CSVs land in `data/<source>/<season start year>/` (for example `data/FPL/2026/`). The `data/` folder is not tracked in git. `load_vaastav.py` reads a local clone of the archive at `VAASTAV_DIR`. To add a finished season: `git pull` the clone, add the season to `SEASONS` in `load_vaastav.py` and `TRAIN_SEASONS` in `ml.py`, run `load_vaastav.py`, `dbt build`, then `pipeline.py retrain`.
 
 ## Warehouse and dbt
 
@@ -75,7 +75,7 @@ One PostgreSQL 15 database, `football_db` (schema `public`), runs in the Docker 
 
 ## Machine learning
 
-`ml.py` trains a random forest to predict a player's total points over the next three gameweeks (`target_next3`), using the 2022-23 to 2024-25 Vaastav seasons. The model is saved to `models/points_predictor.joblib`.
+`ml.py` trains a random forest to predict a player's total points over the next three gameweeks (`target_next3`), using the Vaastav seasons in `TRAIN_SEASONS` (2022-23 to 2025-26). The model is saved to `models/points_predictor.joblib`.
 
 **Features (14):** rolling 3-gameweek points, minutes, BPS, ICT index, xG and xA; rolling 5-gameweek points and minutes; price; ownership; home/away; position; opponent goals conceded to date and over the last 5. Rows need 3 prior gameweeks and 15+ average minutes.
 
@@ -84,7 +84,7 @@ One PostgreSQL 15 database, `football_db` (schema `public`), runs in the Docker 
 3. **Calibrate:** with 500+ scored rows, `compute_calibration()` stores a scaling factor in the model file.
 4. **Retrain:** weekly. Training data is fixed history, so mostly the calibration changes.
 
-The stored training metrics are in-sample; live accuracy comes from `performance_summary()` on scored predictions.
+**Accuracy:** training first fits on every season but the last and scores the last one (2025-26), which gives an out-of-sample MAE of 4.58 points over three gameweeks (R² 0.10), against 5.73 for predicting three times the 3-gameweek rolling average. The final model is then refit on all four seasons. These holdout metrics are stored in the model file and served by `/model/info`; live accuracy comes from `performance_summary()` on scored predictions.
 
 ## Serving
 

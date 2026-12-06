@@ -167,7 +167,7 @@ models:
         description: "Total red cards this season."
 
   - name: stg_vaastav_gw
-    description: "One row per player per gameweek across historical FPL seasons (2016-17 through 2024-25), sourced from the Vaastav community archive. Use this for multi-season historical trend analysis since the FPL API only exposes the current season."
+    description: "One row per player per gameweek across historical FPL seasons (2016-17 through 2025-26), sourced from the Vaastav community archive. Use this for multi-season historical trend analysis since the FPL API only exposes the current season."
     columns:
       - name: player_name
         description: "Player's full name as recorded that season (spelling may vary across seasons)."

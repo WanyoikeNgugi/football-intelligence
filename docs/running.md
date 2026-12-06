@@ -127,7 +127,6 @@ Check recent runs with `select * from pipeline_runs order by processed_at desc;`
 
 ## Known limitations
 
-- The model trains only on 2022-23 to 2024-25, so weekly retraining mostly updates calibration.
-- 2025-26 is missing from the historical tables.
+- Training uses fixed past seasons (2022-23 to 2025-26), so weekly retraining mostly updates calibration. Add each season once it ends (see [architecture.md](architecture.md#data-sources)).
 - Gameweek files include partial rows for the gameweek in progress, so marts show live totals between runs.
 - FBref data is frozen at its last successful scrape.

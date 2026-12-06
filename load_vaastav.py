@@ -1,11 +1,20 @@
-from sqlalchemy import create_engine
-import pandas as pd
-import os
-import traceback
-from sqlalchemy.exc import SQLAlchemyError
+"""One-off load of past FPL seasons from a local clone of the Vaastav archive
+(https://github.com/vaastav/Fantasy-Premier-League).
 
-DB_URL = "postgresql://football:football@localhost:5432/football_db"
-VAASTAV_DIR = r"C:\Users\Dell\Fantasy-Premier-League\data"
+Run `git pull` in the clone, add the new season to SEASONS, then run this and
+`dbt build`. Each table is replaced as a whole; a failure raises rather than
+leaving a half-loaded table.
+"""
+
+import os
+
+import pandas as pd
+
+from load_csv import get_engine, replace_table
+
+VAASTAV_DIR = os.environ.get(
+    "VAASTAV_DIR", r"C:\Users\Dell\Fantasy-Premier-League\data"
+)
 SEASONS = [
     "2016-17",
     "2017-18",
@@ -16,92 +25,41 @@ SEASONS = [
     "2022-23",
     "2023-24",
     "2024-25",
+    "2025-26",
 ]
 
+# relative path of each file within a season folder -> raw table
+FILES = {
+    os.path.join("gws", "merged_gw.csv"): "vaastav_merged_gw",
+    "players_raw.csv": "vaastav_players_raw",
+    "fixtures.csv": "vaastav_fixtures",
+}
 
-def get_engine():
-    return create_engine(DB_URL)
 
-
-def load_historical_gw(engine):
-    combined_merged_dw = []
+def load_table(relpath, table, engine):
+    frames = []
     for season in SEASONS:
-        merged_df = pd.read_csv(
-            os.path.join(VAASTAV_DIR, season, "gws", "merged_gw.csv"),
-            encoding="latin-1",
-        )
-        merged_df["season"] = season
-        combined_merged_dw.append(merged_df)
-        print(f"{season} loaded — {len(merged_df)} rows")
-    combined_df = pd.concat(combined_merged_dw, ignore_index=True)
-    try:
-        combined_df.to_sql(
-            name="vaastav_merged_gw", con=engine, if_exists="replace", index=False
-        )
-        print(f"vaastav_merged_gw loaded — {len(combined_df)} rows")
-    except SQLAlchemyError as e:
-        print(f"Database error: {e.__class__.__name__}")
-        print(f"Details: {e.orig if hasattr(e, 'orig') else e}")
-    except Exception as e:
-        print(f"Unexpected error: {e}")
-        traceback.print_exc()
-
-
-def load_historical_players(engine):
-    combined_players = []
-    for season in SEASONS:
-        players_df = pd.read_csv(
-            os.path.join(VAASTAV_DIR, season, "players_raw.csv"), encoding="latin-1"
-        )
-        players_df["season"] = season
-        combined_players.append(players_df)
-        print(f"{season} loaded - {len(players_df)} rows")
-    combined_df = pd.concat(combined_players, ignore_index=True)
-    try:
-        combined_df.to_sql(
-            name="vaastav_players_raw", con=engine, if_exists="replace", index=False
-        )
-        print(f"vaastav_players loaded - {len(combined_df)} rows")
-    except SQLAlchemyError as e:
-        print(f"Database error: {e.__class__.__name__}")
-        print(f"Details: {e.orig if hasattr(e, 'orig') else e}")
-    except Exception as e:
-        print(f"Unexpected error: {e}")
-        traceback.print_exc()
-
-
-def load_historical_fixtures(engine):
-    combined_fixtures = []
-    for season in SEASONS:
-        try:
-            fixtures_df = pd.read_csv(
-                os.path.join(VAASTAV_DIR, season, "fixtures.csv"), encoding="latin-1"
-            )
-            fixtures_df["season"] = season
-            combined_fixtures.append(fixtures_df)
-            print(f"{season} loaded - {len(fixtures_df)} rows")
-        except Exception as e:
-            print(f"{season} fixtures not found — skipping: {e}")
+        path = os.path.join(VAASTAV_DIR, season, relpath)
+        if not os.path.exists(path) and table == "vaastav_fixtures":
+            # the archive has no fixtures for 2016-17 and 2017-18
+            print(f"{table}: {season} has no {relpath}, skipping")
             continue
-    combined_df = pd.concat(combined_fixtures, ignore_index=True)
-    try:
-        combined_df.to_sql(
-            name="vaastav_fixtures", con=engine, if_exists="replace", index=False
-        )
-        print(f"vaastav_fixtures loaded - {len(combined_df)} rows")
-    except SQLAlchemyError as e:
-        print(f"Database error: {e.__class__.__name__}")
-        print(f"Details: {e.orig if hasattr(e, 'orig') else e}")
-    except Exception as e:
-        print(f"Unexpected erro: {e}")
-        traceback.print_exc()
+        df = pd.read_csv(path, encoding="latin-1")
+        df["season"] = season
+        frames.append(df)
+        print(f"{table}: {season} read, {len(df)} rows")
+
+    # seasons differ in columns (e.g. 2025-26 adds defensive contributions);
+    # concat fills the gaps with nulls
+    combined = pd.concat(frames, ignore_index=True)
+    replace_table(combined, table, engine)
+    print(f"{table} loaded, {len(combined)} rows")
 
 
 def run_load():
     engine = get_engine()
-    load_historical_gw(engine)
-    load_historical_players(engine)
-    load_historical_fixtures(engine)
+    for relpath, table in FILES.items():
+        load_table(relpath, table, engine)
 
 
 if __name__ == "__main__":

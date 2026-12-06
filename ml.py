@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, text
+from sqlalchemy import bindparam, create_engine, text
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error, r2_score
@@ -12,18 +12,25 @@ MODEL_DIR = Path("models")
 
 engine = create_engine(DB_URL)
 
+# Past seasons (stg_vaastav_gw) the model learns from. The last one is also
+# held out once to measure accuracy before the final fit on all of them.
+TRAIN_SEASONS = ["2022-23", "2023-24", "2024-25", "2025-26"]
+
 POSITION_MAP = {"GK": 0, "GKP": 0, "DEF": 1, "MID": 2, "FWD": 3, "AM": 2}
 
 
 def load_gw_data():
     with engine.connect() as conn:
         df = pd.read_sql(
-            """
-            select * from stg_vaastav_gw
-            where season in ('2022-23', '2023-24', '2024-25')
-            """,
+            text("select * from stg_vaastav_gw where season in :seasons").bindparams(
+                bindparam("seasons", expanding=True)
+            ),
             conn,
+            params={"seasons": TRAIN_SEASONS},
         )
+    missing = set(TRAIN_SEASONS) - set(df["season"])
+    if missing:
+        raise ValueError(f"stg_vaastav_gw has no rows for {sorted(missing)}")
     return df
 
 
@@ -133,11 +140,12 @@ def train_gw_predictor(df):
         "opp_conceded_5",
     ]
     LABEL = "target_next3"
-    # NOTE: test set is now inside training data — printed metrics are
-    # in-sample and optimistic. Real validation is via live scored
-    # predictions in model_predictions (see performance_summary()).
-    train = df[df["season"].isin(["2022-23", "2023-24", "2024-25"])]
-    test = df[df["season"] == "2024-25"]
+    # Holdout: fit on every season but the last and score on the last, so the
+    # stored metrics are out-of-sample. The final model is then refit on all
+    # seasons. Live accuracy comes from performance_summary().
+    holdout = TRAIN_SEASONS[-1]
+    train = df[df["season"].isin(TRAIN_SEASONS[:-1])]
+    test = df[df["season"] == holdout]
 
     X_train, y_train = train[FEATURES], train[LABEL]
     X_test, y_test = test[FEATURES], test[LABEL]
@@ -146,11 +154,14 @@ def train_gw_predictor(df):
     X_train = X_train.fillna(medians)
     X_test = X_test.fillna(medians)
 
-    print(f"train: {len(X_train)} rows | test: {len(X_test)} rows\n")
+    print(f"train: {len(X_train)} rows | holdout {holdout}: {len(X_test)} rows\n")
 
-    model = RandomForestRegressor(
-        n_estimators=100, random_state=42, n_jobs=-1, min_samples_leaf=5
-    )
+    def new_model():
+        return RandomForestRegressor(
+            n_estimators=100, random_state=42, n_jobs=-1, min_samples_leaf=5
+        )
+
+    model = new_model()
     model.fit(X_train, y_train)
     preds = model.predict(X_test)
 
@@ -173,7 +184,16 @@ def train_gw_predictor(df):
         "mae": mean_absolute_error(y_test, preds),
         "rmse": root_mean_squared_error(y_test, preds),
         "r2": r2_score(y_test, preds),
+        "holdout_season": holdout,
+        "train_seasons": TRAIN_SEASONS,
     }
+
+    # final model: refit on every season
+    X_full, y_full = df[FEATURES], df[LABEL]
+    medians = X_full.median()
+    model = new_model()
+    model.fit(X_full.fillna(medians), y_full)
+    print(f"\nfinal model: {len(X_full)} rows from {', '.join(TRAIN_SEASONS)}")
 
     return model, FEATURES, medians, metrics
 
@@ -193,7 +213,7 @@ def save_model(model, features, medians, metrics):
 
     path = MODEL_DIR / "points_predictor.joblib"
     joblib.dump(artifact, path)
-    print(f"saved → {path}")
+    print(f"saved -> {path}")
     return path
 
 
@@ -423,7 +443,7 @@ def add_calibration_to_artifact(season=SEASON):
 
     path = MODEL_DIR / "points_predictor.joblib"
     joblib.dump(artifact, path)
-    print(f"calibration factor {cal['factor']:.4f} (n={cal['n']}) → {path}")
+    print(f"calibration factor {cal['factor']:.4f} (n={cal['n']}) -> {path}")
     return cal
 
 
