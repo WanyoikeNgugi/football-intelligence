@@ -34,6 +34,15 @@ models:
     # Config indicated by + and applies to all files under models/example/
     staging:
       +materialized: view
+      # Readable by the NL query user (football_ro), matching ALLOWED_MODELS in
+      # nl_query.py. dbt recreates views on every build, which drops grants, so
+      # they are re-applied here rather than granted by hand.
+      stg_fpl_gw:
+        +post-hook: "grant select on {{ this }} to football_ro"
+      stg_vaastav_gw:
+        +post-hook: "grant select on {{ this }} to football_ro"
+      stg_fpl_teams:
+        +post-hook: "grant select on {{ this }} to football_ro"
     intermediate:
       +materialized: view
     marts:
