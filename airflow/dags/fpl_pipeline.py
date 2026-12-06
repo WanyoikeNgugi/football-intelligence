@@ -13,6 +13,8 @@ fpl_gameweek_pipeline
     Understat and FBref are optional: if either fails, load_stats still runs
     and keeps that source's previous data, so a blocked scraper never holds
     up the FPL data.
+    FBref is off by default (FBREF_ENABLED=false): it blocks automated
+    access with a Cloudflare check.
 
 fpl_weekly_retrain
     Mondays 06:00 UTC: retrain the points model and recalibrate it.
@@ -88,7 +90,12 @@ with DAG(
         execution_timeout=timedelta(minutes=30),
     )
 
-    predict = BashOperator(task_id="predict", bash_command=f"{PY} predict")
+    predict = BashOperator(
+        task_id="predict",
+        bash_command=(
+            f"{PY} predict --gw {{{{ ti.xcom_pull(task_ids='check_new_gameweek') }}}}"
+        ),
+    )
 
     mark_processed = BashOperator(
         task_id="mark_gameweek_processed",

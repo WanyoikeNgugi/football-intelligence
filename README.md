@@ -31,6 +31,8 @@ python pipeline.py extract-fpl
 python pipeline.py load-fpl
 ```
 
-The season is set by `FPL_SEASON` (default `2025-26` locally, `2026-27` in
-`airflow/docker-compose.yml`). The database is set by `DATABASE_URL`. See
-`config.py`.
+The season is set by `FPL_SEASON` (default `2026-27`). The database is set by
+`DATABASE_URL`. See `config.py`.
+
+The API serves the latest predictions the pipeline saved. After a run, call
+`POST /predict/refresh` (or restart the API) to pick them up.

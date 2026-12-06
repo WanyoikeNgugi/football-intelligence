@@ -7,7 +7,7 @@
     python pipeline.py extract-fbref
     python pipeline.py load-fpl
     python pipeline.py load-stats
-    python pipeline.py predict           score old predictions, save new ones
+    python pipeline.py predict [--gw N]  score old predictions, save new ones
     python pipeline.py retrain           retrain + recalibrate the model
     python pipeline.py mark-gw <gw>      record <gw> as processed
 
@@ -129,6 +129,13 @@ def extract_understat():
 
 
 def extract_fbref():
+    # FBref sits behind a Cloudflare bot check that blocks automated access,
+    # so the scheduled run leaves it out (a no-op success, which keeps
+    # load_stats running) unless explicitly enabled.
+    if os.environ.get("FBREF_ENABLED", "false").lower() != "true":
+        print("FBref disabled (set FBREF_ENABLED=true to enable)", file=sys.stderr)
+        return 0
+
     from fbref import run_fbref_pipeline
 
     run_fbref_pipeline(FPL_DIR)
@@ -149,12 +156,14 @@ def load_stats():
     return 0
 
 
-def predict():
+def predict(gw=None):
     import ml
 
     print("evaluate:", ml.evaluate_predictions())
     artifact = ml.load_model()
-    preds = ml.predict_next3(artifact)
+    # predict as of the last *finished* gameweek: the GW files also contain
+    # partial rows for the gameweek in progress
+    preds = ml.predict_next3(artifact, as_of_gw=gw)
     if preds.empty:
         print("no predictions produced", file=sys.stderr)
         return 1
@@ -181,7 +190,6 @@ COMMANDS = {
     "extract-fbref": extract_fbref,
     "load-fpl": load_fpl,
     "load-stats": load_stats,
-    "predict": predict,
     "retrain": retrain,
 }
 
@@ -193,6 +201,8 @@ def main():
     chk.add_argument("--force", action="store_true", help="run even if processed")
     mark = sub.add_parser("mark-gw")
     mark.add_argument("gw", type=int)
+    pred = sub.add_parser("predict")
+    pred.add_argument("--gw", type=int, help="last finished GW (default: latest)")
     for name in COMMANDS:
         sub.add_parser(name)
     args = parser.parse_args()
@@ -201,6 +211,8 @@ def main():
         return check_gw(args.force)
     if args.cmd == "mark-gw":
         return mark_gw(args.gw)
+    if args.cmd == "predict":
+        return predict(args.gw)
     return COMMANDS[args.cmd]()
 
 

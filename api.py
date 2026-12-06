@@ -2,17 +2,38 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy import create_engine, text
 import pandas as pd
 import math
-from ml import load_model, predict_next3, save_predictions
+from config import DB_URL
+from ml import load_model
 from datetime import datetime
 from nl_query import ask, build_schema_context
 
+engine = create_engine(DB_URL)
+
+
+def load_latest_predictions():
+    """Latest batch the pipeline saved (Airflow's predict step writes them,
+    as of the last finished gameweek)."""
+    with engine.connect() as conn:
+        return pd.read_sql(
+            text("""
+                select player_id, player_name, player_position, team,
+                       made_at_gw as gw, value, predicted_next3
+                from model_predictions
+                where (season, made_at_gw) = (
+                    select season, made_at_gw from model_predictions
+                    order by created_at desc limit 1
+                )
+                order by predicted_next3 desc
+            """),
+            conn,
+        )
+
+
 artifact = load_model()
-PREDICTIONS = predict_next3(artifact)
+PREDICTIONS = load_latest_predictions()
 PREDICTIONS_AT = datetime.now()
 SCHEMA_CONTEXT = build_schema_context()
 app = FastAPI(title="Football Intelligence API", version="1.0.0")
-DB_URL = "postgresql://football:football@localhost:5432/football_db"
-engine = create_engine(DB_URL)
 
 
 def clean_nan(obj):
@@ -158,13 +179,13 @@ def predict_player_points(player_id: int):
     return df_to_json(row)[0]
 
 
-@app.get("/model/info")
 @app.post("/predict/refresh")
 def refresh_predictions():
-    global PREDICTIONS, PREDICTIONS_AT
+    """Reload the latest predictions (and model) the pipeline saved."""
+    global PREDICTIONS, PREDICTIONS_AT, artifact
 
     try:
-        fresh = predict_next3(artifact)
+        fresh = load_latest_predictions()
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -173,15 +194,14 @@ def refresh_predictions():
     if fresh.empty:
         raise HTTPException(
             status_code=500,
-            detail="Refresh produced zero predictions, keeping previous",
+            detail="No saved predictions found, keeping previous",
         )
     PREDICTIONS = fresh
     PREDICTIONS_AT = datetime.now()
-    saved = save_predictions(PREDICTIONS, artifact)
+    artifact = load_model()  # pick up a model retrained by Airflow
     return {
         "status": "refreshed",
         "rows": len(PREDICTIONS),
-        "saved_to_db": saved,
         "gw": int(PREDICTIONS["gw"].iloc[0]),
         "refreshed_at": PREDICTIONS_AT.isoformat(),
         "calibration": artifact.get("calibration"),

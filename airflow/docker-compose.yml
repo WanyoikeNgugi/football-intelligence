@@ -23,6 +23,8 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
     # --- pipeline settings (read by config.py and football_dbt/profiles.yml)
     FPL_SEASON: ${FPL_SEASON:-2026-27}
+    # FBref blocks automated access (Cloudflare); off unless you enable it
+    FBREF_ENABLED: ${FBREF_ENABLED:-false}
     DATABASE_URL: postgresql://football:football@host.docker.internal:5432/football_db
     DBT_HOST: host.docker.internal
     PYTHONUNBUFFERED: "1"
